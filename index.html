@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>For You — Special Memory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Myanmar', sans-serif;
+      background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 35%, #fce7f3 70%, #f3e8ff 100%);
+      min-height: 100vh;
+      color: #1f2937;
+      line-height: 1.75;
+    }
+    .burmese-text { font-family: 'Noto Sans Myanmar', 'Plus Jakarta Sans', sans-serif; line-height: 1.85; }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 20px 40px -15px rgba(225, 29, 72, 0.14);
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(3deg); }
+    }
+    .animate-float { animation: floatSlow 4s ease-in-out infinite; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in { animation: fadeIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-rose-200 selection:text-rose-900">
+
+  <!-- ============ CREATOR TOP BAR (only when ?admin=1) ============ -->
+  <nav id="adminNav" class="hidden sticky top-0 z-50 bg-slate-900 text-white shadow-md">
+    <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+      <span class="text-xs font-medium text-rose-300">⚙️ Creator Mode</span>
+      <div class="flex bg-slate-800 p-1 rounded-full border border-slate-700">
+        <button id="tabEdit" type="button" class="px-3.5 py-1 rounded-full text-xs font-semibold transition-all">ပြင်ဆင်ရန် (Edit)</button>
+        <button id="tabPreview" type="button" class="px-3.5 py-1 rounded-full text-xs font-semibold transition-all">အစမ်းကြည့်ရန် (Preview)</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ============ RECIPIENT VIEW ============ -->
+  <main id="recipientView" class="hidden max-w-md mx-auto px-4 py-8 min-h-screen flex flex-col justify-center">
+
+    <div id="previewBadge" class="hidden mb-3 text-center">
+      <span class="inline-block px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-semibold burmese-text">
+        👀 Preview — ကောင်မလေးဆီ မရောက်သေးပါ
+      </span>
+    </div>
+
+    <div id="timerBanner" class="mb-4 flex justify-center">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 border border-rose-200 shadow-sm text-xs font-medium text-rose-700">
+        <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+        <span class="burmese-text">ဒီ Link လေးက <strong id="countdownText" class="font-bold tabular-nums">72:00:00</strong> အတွင်းပဲ ကြည့်လို့ရမှာပါ</span>
+      </div>
+    </div>
+
+    <!-- Info screen: expired / broken link -->
+    <section id="infoScreen" class="hidden glass-card rounded-3xl p-8 text-center fade-in">
+      <div id="infoIcon" class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-slate-100 flex items-center justify-center text-3xl">⏳</div>
+      <h1 id="infoTitle" class="text-xl font-bold text-slate-800 mb-2 burmese-text"></h1>
+      <p id="infoDesc" class="text-sm text-slate-500 burmese-text mb-6"></p>
+    </section>
+
+    <!-- Step 1: Welcome -->
+    <section id="welcomeScreen" class="hidden glass-card rounded-3xl p-7 text-center fade-in">
+      <div class="w-20 h-20 mx-auto mb-5 rounded-full bg-gradient-to-tr from-rose-500 to-pink-400 flex items-center justify-center text-4xl shadow-lg shadow-rose-200 animate-float">💌</div>
+      <p class="text-xs font-semibold uppercase tracking-widest text-rose-500 mb-1">A Little Note For You</p>
+      <h1 id="displayNickname" class="text-2xl font-bold text-slate-800 mb-3 burmese-text"></h1>
+      <p id="displayIntro" class="text-sm text-slate-600 burmese-text mb-7"></p>
+      <button id="btnStart" type="button" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-semibold text-sm shadow-lg shadow-rose-200 transition-all active:scale-[0.98] burmese-text">
+        ဖွင့်ကြည့်မယ် ✨
+      </button>
+    </section>
+
+    <!-- Step 2: Quiz -->
+    <section id="quizScreen" class="hidden glass-card rounded-3xl p-6 fade-in">
+      <div class="flex items-center justify-between text-xs font-semibold text-rose-500 mb-2">
+        <span id="questionCounter">1 / 1</span>
+        <span id="progressPercent">0%</span>
+      </div>
+      <div class="w-full h-1.5 bg-rose-100 rounded-full overflow-hidden mb-6">
+        <div id="progressBar" class="h-full bg-gradient-to-r from-rose-500 to-pink-500 transition-all duration-500" style="width: 0%"></div>
+      </div>
+      <h2 id="questionText" class="text-lg font-bold text-slate-800 mb-5 burmese-text"></h2>
+      <div id="optionsContainer" class="space-y-3 min-h-[140px]"></div>
+      <div id="feedbackBox" class="hidden mt-5 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-sm text-rose-800 burmese-text fade-in">
+        <p id="feedbackText" class="font-medium"></p>
+        <button id="nextQuestionBtn" type="button" class="mt-3 w-full py-2.5 rounded-xl bg-rose-500 text-white text-xs font-semibold hover:bg-rose-600 transition-all burmese-text">
+          ဆက်သွားမယ် →
+        </button>
+      </div>
+    </section>
+
+    <!-- Step 3: Reveal -->
+    <section id="revealScreen" class="hidden glass-card rounded-3xl p-6 fade-in">
+      <div class="text-center mb-4">
+        <span class="inline-block px-3 py-1 rounded-full bg-rose-100 text-rose-600 text-xs font-semibold mb-2">💖 For My Favorite Person</span>
+        <h2 id="revealHeading" class="text-xl font-bold text-slate-800 burmese-text"></h2>
+      </div>
+      <div id="mediaWrapper" class="hidden mb-5 rounded-2xl overflow-hidden bg-slate-900 shadow-md"></div>
+      <div class="p-5 rounded-2xl bg-white/95 border border-rose-100 shadow-inner mb-5">
+        <p id="displayLetter" class="text-sm text-slate-700 whitespace-pre-line burmese-text"></p>
+        <div class="mt-4 pt-3 border-t border-rose-100 flex items-center justify-between text-xs text-rose-500 font-semibold">
+          <span>Always yours,</span>
+          <span id="displaySender"></span>
+        </div>
+      </div>
+      <button id="btnConfetti" type="button" class="w-full py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold text-xs transition-all burmese-text">
+        စိတ်ကောက်ပြေပြီဆို ဒီမှာနှိပ်ပါ 🥰
+      </button>
+    </section>
+  </main>
+
+  <!-- ============ CREATOR / EDIT VIEW ============ -->
+  <main id="adminView" class="hidden max-w-2xl mx-auto px-4 py-8">
+    <div class="glass-card rounded-3xl p-6 sm:p-8 space-y-5">
+
+      <div class="pb-4 border-b border-rose-100">
+        <h1 class="text-xl font-bold text-slate-800 burmese-text">🛠️ Couple Memory Link ဖန်တီးရန်</h1>
+        <p class="text-xs text-slate-500 mt-1 burmese-text">
+          အချက်အလက်ဖြည့်ပါ → အစမ်းကြည့်ပါ → Generate နှိပ်ပါ။ Link ထဲမှာ Data အကုန်ပါသွားမှာဖြစ်လို့ Database မလိုပါ။
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5 burmese-text">ကောင်မလေး နာမည် / Nickname</label>
+          <input id="inputNickname" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-rose-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5 burmese-text">ကောင်လေး နာမည် (ပို့သူ)</label>
+          <input id="inputSender" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-rose-400" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1.5 burmese-text">အဖွင့်နှုတ်ဆက်စာ (Welcome Message)</label>
+        <textarea id="inputIntro" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-rose-400 burmese-text"></textarea>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-rose-50/70 border border-rose-100">
+        <div class="flex items-center justify-between mb-3">
+          <label class="text-xs font-bold text-rose-800 burmese-text">Interactive မေးခွန်းများ (Q&amp;A)</label>
+          <button id="btnAddQ" type="button" class="px-3 py-1 rounded-lg bg-rose-500 text-white text-xs font-semibold hover:bg-rose-600 burmese-text">+ မေးခွန်းထပ်ထည့်မယ်</button>
+        </div>
+        <div id="qList" class="space-y-4"></div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1.5 burmese-text">နောက်ဆုံးပိတ် ခေါင်းစဉ်</label>
+        <input id="inputHeading" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-rose-400 burmese-text" />
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1.5 burmese-text">တောင်းပန်စာ / အမှတ်တရ စာသား</label>
+        <textarea id="inputLetter" rows="5" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-rose-400 burmese-text"></textarea>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+        <label class="block text-xs font-bold text-slate-700 burmese-text">အမှတ်တရ ဓာတ်ပုံ သို့မဟုတ် ဗီဒီယို Link (URL)</label>
+        <div class="flex gap-4 text-xs burmese-text">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input type="radio" name="mediaType" value="image" class="accent-rose-500" /> ဓာတ်ပုံ (Image)
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input type="radio" name="mediaType" value="video" class="accent-rose-500" /> ဗီဒီယို (MP4)
+          </label>
+        </div>
+        <input id="inputMediaUrl" type="text" placeholder="https://..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-rose-400" />
+        <p class="text-[11px] text-slate-500 burmese-text">
+          * ဓာတ်ပုံ/ဗီဒီယိုကို GitHub Pages (ဒီ site နဲ့အတူ)၊ Imgur သို့မဟုတ် Cloudinary မှာ တင်ပြီး link ထည့်ပါ။ ဗလာထားလည်းရပါတယ်။
+        </p>
+      </div>
+
+      <!-- Validation errors -->
+      <div id="formErrors" class="hidden p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 burmese-text">
+        <p class="font-bold mb-1">⚠️ အောက်ပါတွေ ပြင်ပေးပါ —</p>
+        <ul id="errorList" class="list-disc pl-5 space-y-0.5"></ul>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btnPreview" type="button" class="py-3.5 rounded-2xl bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold text-sm transition-all burmese-text">
+          👀 အစမ်းကြည့်မယ်
+        </button>
+        <button id="btnGenerate" type="button" class="py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-bold text-sm shadow-lg shadow-rose-200 transition-all burmese-text">
+          Save &amp; Generate 72-Hour Link 🔗
+        </button>
+      </div>
+
+      <!-- Generated link -->
+      <div id="linkBox" class="hidden p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2.5">
+        <p class="text-xs font-bold text-emerald-800 burmese-text">✅ ကောင်မလေးဆီ ပို့ရမယ့် Link အဆင်သင့်ဖြစ်ပါပြီ (Generate နှိပ်ချိန်မှစ၍ ၇၂ နာရီ)</p>
+        <div class="flex gap-2">
+          <input id="shareUrl" type="text" readonly class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-emerald-200 text-xs text-slate-700 font-mono" />
+          <button id="btnCopy" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">Copy</button>
+        </div>
+        <p id="fileWarn" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 burmese-text">
+          ⚠️ ဒီ file ကို ကွန်ပျူတာထဲက (file:///) နဲ့ ဖွင့်နေတာဖြစ်လို့ ဒီ link ကို ကောင်မလေးဖွင့်လို့မရပါ။ အင်တာနက်ပေါ်မှာ တင်ပြီးမှ Generate လုပ်ပါ။ (အဆင့်ဆင့် လမ်းညွှန်ကို ကြည့်ပါ)
+        </p>
+        <p id="lenWarn" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 burmese-text">
+          ⚠️ Link ရှည်နေပါတယ်။ ဓာတ်ပုံ URL ကို တိုတဲ့ link (Imgur/Cloudinary) နဲ့ပြောင်းရင် ပိုကောင်းပါတယ်။
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 max-w-[90%] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs burmese-text shadow-lg z-50"></div>
+
+  <script>
+    /* ==================== CONFIG ==================== */
+    const TTL_MS = 72 * 60 * 60 * 1000;          // link သက်တမ်း 72 နာရီ
+    const DEFAULT_FEEDBACK = "အရမ်းချစ်ဖို့ကောင်းတာပဲ ❤️";
+    const FIELD = "w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white burmese-text focus:outline-none focus:border-rose-400";
+    const OPTION_CLASS = "w-full text-left px-4 py-3.5 rounded-2xl bg-white hover:bg-rose-50 border border-rose-200 text-sm font-medium text-slate-700 transition-all shadow-sm burmese-text disabled:opacity-60";
+
+    const DEFAULT_DATA = {
+      nickname: "ငယ်လေး အတွက်...",
+      sender: "မင်းရဲ့ ကိုယ်",
+      intro: "စိတ်ကောက်နေတာလေး ပြေစေချင်လို့ မေးခွန်းလေး နည်းနည်းမေးချင်တယ်။ အကုန်ဖြေပြီးရင် နောက်ဆုံးမှာ လက်ဆောင်လေးတစ်ခု ရှိတယ်နော်။",
+      heading: "ကိုယ် တကယ်တောင်းပန်ပါတယ်နော် 🥺",
+      letter: "ငယ်လေး စိတ်ဆိုးနေရင် ကိုယ့်မှာ ဘာမှလုပ်လို့မရဘူး။ ကိုယ့်အမှားတွေအတွက် တကယ်တောင်းပန်ပါတယ်။\n\nနောက်ဆို ငယ်လေး စိတ်မကောင်းဖြစ်အောင် မလုပ်တော့ပါဘူးလို့ ကတိပေးတယ်။ စိတ်ကောက်ပြေပြီး ပြုံးပြပါဦးနော် ❤️",
+      mediaType: "image",
+      mediaUrl: "https://images.unsplash.com/photo-1518199266791-5375a83190b7?auto=format&fit=crop&w=800&q=80",
+      questions: [
+        {
+          q: "အခုထိ ကိုယ့်ကို စိတ်ဆိုးနေတုန်းပဲလား ဟင်? 🥺",
+          options: [
+            { text: "မဆိုးတော့ပါဘူး၊ နည်းနည်းပဲ စိတ်ကောက်တာ ❤️", feedback: "အဲ့လိုလေး ချစ်ဖို့ကောင်းနေလို့ ပိုချစ်နေရတာ!", dodge: false },
+            { text: "စိတ်ဆိုးတုန်းပဲ! 😤", feedback: "မရဘူးကွာ၊ စိတ်ဆိုးပြေတဲ့အထိ ချော့မှာပဲ!", dodge: true }
+          ]
+        },
+        {
+          q: "ကိုယ်တို့ အတူတူ သွားချင်တဲ့ နေရာကို ရွေးပေးပါဦး",
+          options: [
+            { text: "မုန့်အတူတူ သွားစားမယ် 🍰", feedback: "Done! ငယ်လေး စားချင်တာ အကုန်ဝယ်ကျွေးမယ်။", dodge: false },
+            { text: "ညနေဘက် လေညှင်းခံ လမ်းလျှောက်မယ် 🌅", feedback: "အတူတူ လက်တွဲပြီး လျှောက်ကြမယ်နော်။", dodge: false }
+          ]
+        }
+      ]
+    };
+
+    /* ==================== STATE ==================== */
+    const $ = (id) => document.getElementById(id);
+    let data = null;          // လက်ရှိပြနေတဲ့ အကြောင်းအရာ
+    let brokenLink = false;   // Link ထဲက data ပျက်နေရင် true
+    let current = "recipient";// "admin" | "preview" | "recipient"
+    let qIndex = 0;
+    let timerId = null;
+    let toastTimer = null;
+    const isAdmin = new URLSearchParams(location.search).get("admin") === "1";
+
+    /* ==================== DATA HELPERS ==================== */
+    function normQuestion(q) {
+      return {
+        q: String(q.q || ""),
+        options: [0, 1].map((i) => {
+          const o = (q.options && q.options[i]) || {};
+          return { text: String(o.text || ""), feedback: String(o.feedback || ""), dodge: !!o.dodge };
+        })
+      };
+    }
+
+    function normalize(raw) {
+      const src = raw || {};
+      const str = (k) => (typeof src[k] === "string" ? src[k] : DEFAULT_DATA[k]);
+      const qs = Array.isArray(src.questions) && src.questions.length ? src.questions : DEFAULT_DATA.questions;
+      return {
+        nickname: str("nickname"),
+        sender: str("sender"),
+        intro: str("intro"),
+        heading: str("heading"),
+        letter: str("letter"),
+        mediaType: src.mediaType === "video" ? "video" : "image",
+        mediaUrl: typeof src.mediaUrl === "string" ? src.mediaUrl : DEFAULT_DATA.mediaUrl,
+        createdAt: Number(src.createdAt) || Date.now(),
+        questions: qs.map(normQuestion)
+      };
+    }
+
+    // URL hash (#d=...) ကို ဖတ်တယ်။ ပျက်နေရင် "broken" ပြန်တယ်။
+    function loadFromHash() {
+      const m = location.hash.match(/^#d=(.+)$/);
+      if (!m) return null;
+      try {
+        const json = LZString.decompressFromEncodedURIComponent(m[1]);
+        const raw = JSON.parse(json);
+        if (!raw || !Array.isArray(raw.questions)) throw new Error("bad data");
+        return normalize(raw);
+      } catch (err) {
+        console.error(err);
+        return "broken";
+      }
+    }
+
+    function buildLink(payload) {
+      const compressed = LZString.compressToEncodedURIComponent(JSON.stringify(payload));
+      const base = location.href.split("#")[0].split("?")[0];
+      return `${base}#d=${compressed}`;
+    }
+
+    /* ==================== RECIPIENT ==================== */
+    function showOnly(id) {
+      ["infoScreen", "welcomeScreen", "quizScreen", "revealScreen"].forEach((s) => {
+        $(s).classList.toggle("hidden", s !== id);
+      });
+    }
+
+    function showInfo(icon, title, desc) {
+      clearInterval(timerId);
+      $("timerBanner").classList.add("hidden");
+      $("infoIcon").textContent = icon;
+      $("infoTitle").textContent = title;
+      $("infoDesc").textContent = desc;
+      showOnly("infoScreen");
+    }
+
+    // Countdown ပြပြီး သက်တမ်းကုန်ရင် info screen ပြတယ်။ ဆက်လက်ရှင်သာရင် true ပြန်တယ်။
+    function startTimer(expiresAt) {
+      clearInterval(timerId);
+      const tick = () => {
+        const diff = expiresAt - Date.now();
+        if (diff <= 0) {
+          showInfo("⏳", "ဒီအမှတ်တရ Link လေး သက်တမ်းကုန်သွားပါပြီ",
+            "ဒါပေမဲ့ မင်းကို ချစ်တဲ့စိတ်ကတော့ ဘယ်တော့မှ သက်တမ်းမကုန်ပါဘူးနော်။");
+          return false;
+        }
+        $("timerBanner").classList.remove("hidden");
+        const h = Math.floor(diff / 3600000);
+        const m = Math.floor((diff % 3600000) / 60000);
+        const s = Math.floor((diff % 60000) / 1000);
+        $("countdownText").textContent = [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+        return true;
+      };
+      const alive = tick();
+      if (alive) timerId = setInterval(tick, 1000);
+      return alive;
+    }
+
+    function renderRecipient() {
+      $("previewBadge").classList.toggle("hidden", current !== "preview");
+
+      if (brokenLink) {
+        showInfo("🔗", "Link ပျက်နေပါတယ်", "Link ကို အပြည့်အစုံ ကူးပြီး ပြန်ဖွင့်ကြည့်ပါ။");
+        return;
+      }
+
+      $("displayNickname").textContent = data.nickname;
+      $("displayIntro").textContent = data.intro;
+      if (startTimer(data.createdAt + TTL_MS)) showOnly("welcomeScreen");
+    }
+
+    function startQuiz() {
+      qIndex = 0;
+      showOnly("quizScreen");
+      renderQuestion();
+    }
+
+    function moveAway(btn) {
+      const x = Math.round((Math.random() * 2 - 1) * 110);
+      const y = Math.round((Math.random() * 2 - 1) * 45);
+      btn.style.transition = "transform .2s ease-out";
+      btn.style.transform = `translate(${x}px, ${y}px)`;
+    }
+
+    function renderQuestion() {
+      const total = data.questions.length;
+      const q = data.questions[qIndex];
+      const pct = Math.round(((qIndex + 1) / total) * 100);
+
+      $("questionCounter").textContent = `မေးခွန်း ${qIndex + 1} / ${total}`;
+      $("progressPercent").textContent = `${pct}%`;
+      $("progressBar").style.width = `${pct}%`;
+      $("questionText").textContent = q.q;
+      $("feedbackBox").classList.add("hidden");
+
+      const box = $("optionsContainer");
+      box.replaceChildren();
+
+      const buttons = q.options.map((opt) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = opt.text;
+        btn.className = OPTION_CLASS;
+        box.appendChild(btn);
+        return { btn, opt };
+      });
+
+      const allBtns = buttons.map((b) => b.btn);
+      buttons.forEach(({ btn, opt }) => {
+        if (opt.dodge) {
+          // နှိပ်မရအောင် ရှောင်ပြေးမယ့် ခလုတ်
+          btn.addEventListener("mouseenter", () => moveAway(btn));
+          btn.addEventListener("touchstart", (e) => { e.preventDefault(); moveAway(btn); }, { passive: false });
+          btn.addEventListener("click", (e) => { e.preventDefault(); moveAway(btn); });
+        } else {
+          btn.addEventListener("click", () => answer(opt, allBtns));
+        }
+      });
+    }
+
+    function answer(opt, allBtns) {
+      allBtns.forEach((b) => (b.disabled = true));
+      $("feedbackText").textContent = opt.feedback || DEFAULT_FEEDBACK;
+      const last = qIndex === data.questions.length - 1;
+      $("nextQuestionBtn").textContent = last ? "လက်ဆောင်လေး ဖွင့်ကြည့်မယ် 🎁" : "နောက်မေးခွန်း →";
+      $("feedbackBox").classList.remove("hidden");
+    }
+
+    function nextQuestion() {
+      if (qIndex < data.questions.length - 1) {
+        qIndex++;
+        renderQuestion();
+      } else {
+        showReveal();
+      }
+    }
+
+    function showReveal() {
+      showOnly("revealScreen");
+      $("revealHeading").textContent = data.heading;
+      $("displayLetter").textContent = data.letter;
+      $("displaySender").textContent = data.sender;
+      renderMedia();
+      celebrate();
+    }
+
+    function renderMedia() {
+      const wrap = $("mediaWrapper");
+      wrap.replaceChildren();
+      if (!data.mediaUrl) {
+        wrap.classList.add("hidden");
+        return;
+      }
+      let el;
+      if (data.mediaType === "video") {
+        el = document.createElement("video");
+        el.controls = true;
+        el.playsInline = true;
+        el.preload = "metadata";
+      } else {
+        el = document.createElement("img");
+        el.alt = "Memory";
+        el.loading = "lazy";
+      }
+      el.src = data.mediaUrl;
+      el.className = "w-full max-h-72 object-cover";
+      // ပုံ/ဗီဒီယို မပွင့်ရင် အဖြူ box မပြဘဲ ဖျောက်ထားမယ်
+      el.onerror = () => wrap.classList.add("hidden");
+      wrap.appendChild(el);
+      wrap.classList.remove("hidden");
+    }
+
+    function celebrate() {
+      if (typeof confetti !== "function") return;
+      confetti({ particleCount: 75, spread: 65, origin: { y: 0.6 }, colors: ["#f43f5e", "#ec4899", "#fb7185", "#fbcfe8"] });
+    }
+
+    /* ==================== CREATOR / EDIT ==================== */
+    function optionCardHTML(i) {
+      return `
+        <div class="opt-card p-2.5 rounded-lg bg-white border border-rose-100 space-y-1.5">
+          <span class="block text-[11px] font-semibold text-rose-700">ရွေးချယ်မှု (${i + 1})</span>
+          <input class="f-text ${FIELD}" placeholder="ခလုတ်စာသား" />
+          <input class="f-fb ${FIELD}" placeholder="ရွေးလိုက်ရင် ပြန်ပြောမယ့်စာ" />
+          <label class="flex items-center gap-1.5 text-[11px] text-slate-600">
+            <input type="checkbox" class="f-dodge accent-rose-500" /> ရှောင်ပြေးမည် (နှိပ်မရအောင်)
+          </label>
+        </div>`;
+    }
+
+    function addQuestionBlock(src) {
+      const q = src || {
+        q: "",
+        options: [
+          { text: "ဟုတ်ကဲ့ ❤️", feedback: "အရမ်းချစ်တယ်နော်!", dodge: false },
+          { text: "မဟုတ်ဘူး 😤", feedback: "", dodge: true }
+        ]
+      };
+      const block = document.createElement("div");
+      block.className = "q-block p-3.5 rounded-xl bg-white border border-rose-100 space-y-2.5";
+      block.innerHTML = `
+        <div class="flex justify-between items-center">
+          <span class="q-num text-xs font-bold text-rose-600"></span>
+          <button type="button" class="btn-remove text-xs text-slate-400 hover:text-rose-500">ဖျက်မည်</button>
+        </div>
+        <input class="f-q ${FIELD}" placeholder="မေးခွန်း ရေးပါ..." />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${optionCardHTML(0)}${optionCardHTML(1)}</div>`;
+
+      // တန်ဖိုးတွေကို .value နဲ့ ထည့်တာဖြစ်လို့ "" or < > ပါလည်း အဆင်ပြေမယ်
+      block.querySelector(".f-q").value = q.q;
+      block.querySelectorAll(".opt-card").forEach((card, k) => {
+        const o = q.options[k] || { text: "", feedback: "", dodge: false };
+        card.querySelector(".f-text").value = o.text;
+        card.querySelector(".f-fb").value = o.feedback;
+        card.querySelector(".f-dodge").checked = !!o.dodge;
+      });
+
+      block.querySelector(".btn-remove").addEventListener("click", () => {
+        block.remove();
+        renumber();
+      });
+      $("qList").appendChild(block);
+      renumber();
+    }
+
+    function renumber() {
+      const blocks = [...document.querySelectorAll("#qList .q-block")];
+      blocks.forEach((b, i) => {
+        b.querySelector(".q-num").textContent = `မေးခွန်း #${i + 1}`;
+        b.querySelector(".btn-remove").classList.toggle("hidden", blocks.length <= 1);
+      });
+    }
+
+    function populateForm(d) {
+      $("inputNickname").value = d.nickname;
+      $("inputSender").value = d.sender;
+      $("inputIntro").value = d.intro;
+      $("inputHeading").value = d.heading;
+      $("inputLetter").value = d.letter;
+      $("inputMediaUrl").value = d.mediaUrl || "";
+      document.querySelectorAll('input[name="mediaType"]').forEach((r) => (r.checked = r.value === d.mediaType));
+      $("qList").replaceChildren();
+      d.questions.forEach((q) => addQuestionBlock(q));
+    }
+
+    // Form ကို ဖတ်ပြီး စစ်ဆေးတယ်
+    function readAndValidate() {
+      const errors = [];
+      const mediaUrl = $("inputMediaUrl").value.trim();
+      if (mediaUrl && !/^https?:\/\//i.test(mediaUrl)) {
+        errors.push("ဓာတ်ပုံ/ဗီဒီယို Link သည် https:// ဖြင့် စရပါမည်");
+      }
+
+      const blocks = [...document.querySelectorAll("#qList .q-block")];
+      if (blocks.length === 0) errors.push("မေးခွန်းအနည်းဆုံး ၁ ခု ထည့်ပါ");
+
+      const questions = blocks.map((b, i) => {
+        const cards = b.querySelectorAll(".opt-card");
+        const q = {
+          q: b.querySelector(".f-q").value.trim(),
+          options: [...cards].map((card) => ({
+            text: card.querySelector(".f-text").value.trim(),
+            feedback: card.querySelector(".f-fb").value.trim(),
+            dodge: card.querySelector(".f-dodge").checked
+          }))
+        };
+        if (!q.q) errors.push(`မေးခွန်း #${i + 1} ကို ရေးပါ`);
+        if (q.options.some((o) => !o.text)) errors.push(`မေးခွန်း #${i + 1} ရဲ့ ရွေးချယ်မှု စာသား လိုနေပါတယ်`);
+        if (q.options.every((o) => o.dodge)) errors.push(`မေးခွန်း #${i + 1} မှာ ရှောင်ပြေးတာမဟုတ်တဲ့ ရွေးချယ်မှု အနည်းဆုံး ၁ ခု ရှိရမယ်`);
+        return q;
+      });
+
+      const payload = {
+        nickname: $("inputNickname").value.trim() || DEFAULT_DATA.nickname,
+        sender: $("inputSender").value.trim() || DEFAULT_DATA.sender,
+        intro: $("inputIntro").value.trim() || DEFAULT_DATA.intro,
+        heading: $("inputHeading").value.trim() || DEFAULT_DATA.heading,
+        letter: $("inputLetter").value.trim(),
+        mediaType: document.querySelector('input[name="mediaType"]:checked').value,
+        mediaUrl,
+        questions
+      };
+      return { errors, payload };
+    }
+
+    function showErrors(list) {
+      const ul = $("errorList");
+      ul.replaceChildren(...list.map((msg) => {
+        const li = document.createElement("li");
+        li.textContent = msg;
+        return li;
+      }));
+      $("formErrors").classList.remove("hidden");
+      $("formErrors").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function hideErrors() {
+      $("formErrors").classList.add("hidden");
+    }
+
+    function toast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.add("hidden"), 2600);
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {
+        // clipboard API မရရင် fallback
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch (_) {}
+        ta.remove();
+        return ok;
+      }
+    }
+
+    /* ==================== VIEW SWITCHING ==================== */
+    function paintTabs(view) {
+      const on = "px-3.5 py-1 rounded-full text-xs font-semibold transition-all bg-rose-500 text-white";
+      const off = "px-3.5 py-1 rounded-full text-xs font-semibold transition-all text-slate-300 hover:text-white";
+      $("tabEdit").className = view === "admin" ? on : off;
+      $("tabPreview").className = view === "preview" ? on : off;
+    }
+
+    function setView(view) {
+      current = view;
+      $("adminView").classList.toggle("hidden", view !== "admin");
+      $("recipientView").classList.toggle("hidden", view === "admin");
+      $("adminNav").classList.toggle("hidden", !isAdmin);
+      paintTabs(view);
+      if (view !== "admin") renderRecipient();
+    }
+
+    /* ==================== EVENTS ==================== */
+    $("btnStart").addEventListener("click", startQuiz);
+    $("nextQuestionBtn").addEventListener("click", nextQuestion);
+    $("btnConfetti").addEventListener("click", celebrate);
+
+    $("tabEdit").addEventListener("click", () => setView("admin"));
+    $("tabPreview").addEventListener("click", () => {
+      const r = readAndValidate();
+      if (r.errors.length) return showErrors(r.errors);
+      hideErrors();
+      data = { ...r.payload, createdAt: Date.now() };
+      setView("preview");
+    });
+
+    $("btnAddQ").addEventListener("click", () => addQuestionBlock());
+
+    $("btnPreview").addEventListener("click", () => $("tabPreview").click());
+
+    $("btnGenerate").addEventListener("click", () => {
+      const r = readAndValidate();
+      if (r.errors.length) return showErrors(r.errors);
+      hideErrors();
+
+      const payload = { ...r.payload, createdAt: Date.now() };
+      const link = buildLink(payload);
+      $("shareUrl").value = link;
+      $("linkBox").classList.remove("hidden");
+      $("fileWarn").classList.toggle("hidden", location.protocol !== "file:");
+      $("lenWarn").classList.toggle("hidden", link.length < 4000);
+      $("linkBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+
+    $("shareUrl").addEventListener("click", (e) => e.target.select());
+    $("btnCopy").addEventListener("click", async () => {
+      const ok = await copyText($("shareUrl").value);
+      toast(ok ? "Link ကို Copy ကူးပြီးပါပြီ ✅" : "Copy မရပါ — Link ကို ကိုယ်တိုင် select လုပ်ပြီး copy လုပ်ပါ");
+    });
+
+    /* ==================== INIT ==================== */
+    (function init() {
+      const linked = loadFromHash();
+      if (linked === "broken") {
+        brokenLink = true;
+        data = normalize(DEFAULT_DATA);
+      } else {
+        data = linked || normalize(DEFAULT_DATA);
+      }
+
+      if (isAdmin) {
+        populateForm(data);
+        setView("admin");
+      } else {
+        setView("recipient");
+      }
+    })();
+  </script>
+</body>
+</html>
